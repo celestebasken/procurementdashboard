@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from lib.db import DEFAULT_DB_PATH
 from lib.dining_dashboard import load_certification_types
+from lib.pdf_embed import embed_pdf
 
 # st.set_page_config() now lives in app/Home.py -- see that file's docstring.
 
@@ -68,18 +69,30 @@ def main() -> None:
         "standard, used by UC Health locations. "
         "[practicegreenhealth.org/topics/food](https://practicegreenhealth.org/topics/food)"
     )
-    st.dataframe(
-        _load_cert_types().rename(
-            columns={
-                "certification_name": "Certification",
-                "abbreviation": "Abbreviation",
-                "frameworks": "Recognized under",
-                "qualifier": "Notes / restrictions",
-            }
-        ),
-        use_container_width=True,
-        hide_index=True,
-    )
+    with st.container(horizontal=True):
+        show_aashe = st.checkbox("AASHE STARS", value=True)
+        show_pgh = st.checkbox("Practice Greenhealth (PGH)", value=True)
+    selected = [name for name, on in (("AASHE STARS", show_aashe), ("Practice Greenhealth", show_pgh)) if on]
+
+    if selected:
+        # A certification recognized under both frameworks shows if either is checked.
+        cert_types = _load_cert_types()
+        cert_types = cert_types[cert_types["frameworks"].str.contains("|".join(selected))]
+        st.caption(f"Showing {len(cert_types)} certifications recognized under {' and/or '.join(selected)}.")
+        st.dataframe(
+            cert_types.rename(
+                columns={
+                    "certification_name": "Certification",
+                    "abbreviation": "Abbreviation",
+                    "frameworks": "Recognized under",
+                    "qualifier": "Notes / restrictions",
+                }
+            ),
+            use_container_width=True,
+            hide_index=True,
+        )
+    else:
+        st.info("Check at least one standard to see its certifications.")
 
     st.markdown("#### Guide: Brief Guide on UC Sustainable Purchasing")
     pdf_guide_bytes = _load_pdf_guide_bytes()
@@ -87,12 +100,12 @@ def main() -> None:
         st.download_button(
             "📥 Download the guide (PDF)",
             data=pdf_guide_bytes,
-            file_name="Brief_guide_on_UC_Sustainable_Purchasing.pdf",
+            file_name=PDF_GUIDE_PATH.name,
             mime="application/pdf",
         )
+        embed_pdf(PDF_GUIDE_PATH)
     else:
         st.caption("Guide PDF not found.")
-
 
 if __name__ == "__main__":
     main()
